@@ -1,0 +1,15 @@
+# Render Blueprint. Option 1 (default): one demo service hosting both servers.
+# Option 2 (REAL non-collusion): deploy pir-a and pir-b below, ideally under different accounts/regions,
+# then set PUBLIC_A_URL / PUBLIC_B_URL on BOTH and use the SAME SECRET_KEY on both (see README).
+services:
+  - type: web
+    name: blindticker
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8
+    healthCheckPath: /api/health
+    envVars:
+      - {key: SECRET_KEY, generateValue: true}
+      - {key: ROLE, value: ALL}
+      - {key: DEMO_MODE, value: "1"}

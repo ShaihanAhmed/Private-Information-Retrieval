@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlindTicker — 2-Server XOR PIR</title>
+<meta name="description" content="Private stock lookup using 2-server XOR Private Information Retrieval. Neither server learns which ticker you asked for.">
+<link rel="stylesheet" href="/static/style.css"></head><body>
+<header><span class="logo">🔒 BlindTicker</span>
+<nav><a href="#lookup">Lookup</a><a href="#attacks">Attack Lab</a><a href="#tradeoffs">Trade-offs</a><a href="#design">Design &amp; Threat Model</a></nav>
+<button data-act="tour" data-arg="0">▶ Guided tour</button></header>
+<main>
+<div class="hero"><h1>Look up any stock. <span class="grad">Nobody learns which one.</span></h1>
+<p class="sub">A live demo of <b>2-server XOR Private Information Retrieval (PIR)</b>. Your browser splits one query into two random-looking halves; each mirror server sees only noise, yet you reconstruct the exact price.</p>
+<div class="card"><b>New here? Three steps</b><ol class="qs"><li>Pick a ticker below and press <b>Fetch privately</b> — watch the six protocol steps light up.</li>
+<li>Compare what <span class="tag">Server A</span> and <span class="tagb">Server B</span> received: both look like random bits.</li>
+<li>Open the <b>Attack Lab</b> to break it (collusion, tampering, replay…) and see the defenses. Or press <b>▶ Guided tour</b>.</li></ol></div></div>
+
+<section id="lookup"><h2>1 · Private lookup</h2><p class="sub">Hover or focus dotted terms for explanations.</p>
+<div class="card"><div class="row">
+<select id="symbol" aria-label="Ticker"></select>
+<button id="go" class="pri" data-act="lookup">Fetch privately</button>
+<button id="replay" data-act="replay" data-tip="Resends the exact previous query to server A. Servers remember one-time nonces, so this must fail." tabindex="0">Replay last query</button>
+<span id="status" class="mu" role="status"></span></div>
+<label class="mal"><input type="checkbox" id="mal" data-act="mal"> <span data-tip="Demo: server B flips one bit of its answer (for your session only) before signing it. Run a lookup and watch the client catch it." tabindex="0">Simulate malicious server B</span></label>
+<div class="steps" id="steps"></div>
+<div id="viz" class="grid g2">
+<div class="card" style="--c:var(--a)"><b class="tag">Server A receives</b> <span class="mono" id="oneA"></span><div class="bits" id="bitsA"></div><div class="mono" id="ansA"></div></div>
+<div class="card" style="--c:var(--b)"><b class="tagb">Server B receives</b> <span class="mono" id="oneB"></span><div class="bits" id="bitsB"></div><div class="mono" id="ansB"></div></div></div>
+<div class="card" style="margin-top:16px" id="client"><b>Your browser (the only place the target is known)</b>
+<p class="mono">Query <span data-tip="Bit i of the query says whether database row i is included in the XOR. Server A's vector is uniformly random; B's is identical except for the bit at your target." tabindex="0">vectors</span> differ in exactly one position (<span style="color:var(--warn)">yellow</span>) — only you can see it.</p>
+<div class="bits" id="bitsX"></div><div id="out" aria-live="polite"></div></div></div>
+<div class="grid g2" style="margin-top:16px"><div class="card"><b>What server A's log really contains</b> <span data-tip="Fetched live from the server's own log: exactly the data an honest-but-curious operator could keep." tabindex="0">ⓘ</span><div id="logA" class="mono"></div></div>
+<div class="card"><b>What server B's log really contains</b><div id="logB" class="mono"></div></div></div></section>
+
+<section id="attacks"><h2>2 · Attack lab</h2><p class="sub">Real attacks run against the real server code, each paired with its countermeasure.</p>
+<div class="grid g2">
+<div class="card"><b>🤝 Collusion (A + B pool queries)</b><p class="sub">XOR the two vectors → the target appears. <i>Limit of the scheme.</i></p><button data-act="atk" data-arg="collusion">Run</button><div class="res"></div></div>
+<div class="card"><b>🕵️ Single-server inference</b><p class="sub">Same stock queried 3000×; does any position stand out?</p><button data-act="atk" data-arg="inference">Run</button><div class="res"></div></div>
+<div class="card"><b>🧨 Malicious server tampering</b><p class="sub">Server flips a bit in its answer. Countermeasure: record checksum + signatures.</p><button data-act="atk" data-arg="tamper">Run</button><div class="res"></div></div>
+<div class="card"><b>⏱ Timing side channel</b><p class="sub">Naive lookup vs constant-work PIR (20 000 rows).</p><button data-act="atk" data-arg="timing">Run</button><div class="res"></div></div>
+<div class="card"><b>🔨 Brute-force &amp; flooding</b><p class="sub">Guess session tokens, forge signatures, flood the API. Countermeasures: HMAC tokens, ECDSA, rate limits.</p><button data-act="atk" data-arg="bruteforce">Run</button><div class="res"></div></div>
+<div class="card"><b>🔁 Replay</b><p class="sub">Do a lookup, then press “Replay last query” in section 1: the server rejects it with HTTP 409.</p><div class="mono" id="replayRes">no replay attempted yet</div></div>
+<div class="card"><b>🔑 Key lifecycle, pinning &amp; revocation</b><p class="sub">Each server signs answers (ECDSA P-256). Your browser pins the key on first use. Rotating makes the <i>old key sign the new one</i> and revokes the old id.</p>
+<div id="keys" class="mono"></div><div class="row" style="margin-top:8px"><button data-act="rot" data-arg="A">Rotate A</button><button data-act="rot" data-arg="B">Rotate B</button><button data-act="unpin">Forget pins</button></div></div></div></section>
+
+<section id="tradeoffs"><h2>3 · Security vs. usability trade-offs</h2><p class="sub">PIR hides the query but costs bandwidth and server compute (O(N) per query).</p>
+<div class="card scroll"><button data-act="bench">Run benchmark</button><div id="benchRes"></div></div></section>
+
+<section id="design"><h2>4 · Design &amp; threat model</h2>
+<div class="grid g2"><div class="card"><b>Protocol</b><ol><li>Client draws a random N-bit vector <b>q<sub>A</sub></b> with a <span data-tip="crypto.getRandomValues: a CSPRNG. Never Math.random." tabindex="0">CSPRNG</span>.</li><li><b>q<sub>B</sub> = q<sub>A</sub> ⊕ e<sub>i</sub></b> (flip the target bit).</li><li>Each server returns the XOR of the rows its vector selects, signed (ECDSA) over server id, nonce, query hash and answer.</li><li>Client verifies signatures, XORs answers → row <i>i</i>, verifies the checksum.</li></ol></div>
+<div class="card"><b>Threat model</b><ul><li><b>Adversary:</b> honest-but-curious, <u>non-colluding</u> servers; network eavesdropper (TLS); malicious (tampering) server for integrity.</li><li><b>Guarantee:</b> each server's view is independent of <i>i</i> (information-theoretic privacy).</li><li><b>Out of scope:</b> A+B collusion, network-level traffic analysis, client IP anonymity. The DB is public.</li></ul></div></div>
+<div class="card scroll" style="margin-top:16px"><b>Data-flow / sequence diagram</b>
+<svg viewBox="0 0 800 330" width="100%" role="img" aria-label="Sequence diagram: the client sends query vector q_A to server A and q_B to server B, each returns a signed answer, the client XORs them">
+<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8b97b8"/></marker></defs>
+<rect x="250" y="8" width="540" height="310" rx="10" fill="none" stroke="#fb7185" stroke-dasharray="6 5"/><text x="258" y="26" style="fill:#fb7185">untrusted network / servers (honest-but-curious, non-colluding)</text>
+<g stroke="#8b97b8" fill="none"><path d="M90 50V310M420 50V310M700 50V310"/></g>
+<g font-weight="700"><text x="50" y="44">Client</text><text x="385" y="44">Server A</text><text x="665" y="44">Server B</text></g>
+<g stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#ar)"><path d="M90 90H418"/><path d="M420 190H92"/></g>
+<g stroke="#c084fc" stroke-width="2" fill="none" marker-end="url(#ar)"><path d="M90 125H698"/><path d="M700 220H92"/></g>
+<text x="110" y="83">① q_A = CSPRNG bits (ciphertext-like)</text><text x="110" y="118">② q_B = q_A ⊕ e_i</text>
+<text x="440" y="165">③ XOR of rows selected by q_A</text><text x="440" y="183">④ a_A + ECDSA sig</text><text x="500" y="213">④ a_B + ECDSA sig</text>
+<text x="110" y="262">⑤ verify key pin/chain + signatures → record = a_A ⊕ a_B</text><text x="110" y="282">⑥ verify SHA-256 checksum → plaintext price (only here)</text><text x="110" y="304">Plaintext index i never leaves the browser.</text></svg></div>
+<div class="card" style="margin-top:16px"><b>Libraries &amp; hygiene</b><p class="sub" style="margin:4px 0">Web Crypto API (RNG, SHA-256, ECDSA verify) in the browser; Python <code>cryptography</code> (ECDSA, encrypted key storage), <code>secrets</code>, <code>itsdangerous</code> (signed expiring sessions). No custom primitives. Fixed-size queries/answers prevent length leakage; a constant-work XOR loop prevents timing leakage; one-time nonces prevent replay; per-session and per-IP rate limits; strict CSP, no-store caching, HSTS. See <code>docs/</code> in the repository for the full threat model and DFDs.</p></div></section></main>
+<div id="tour" role="dialog" aria-modal="true" aria-label="Guided tour"><div class="hl"></div><div class="tip"></div></div>
+<script src="/static/app.js"></script></body></html>
